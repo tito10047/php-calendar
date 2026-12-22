@@ -1,0 +1,28 @@
+# >>> graphify-rollout (managed block, edit outside of it) >>>
+# dependencies / build output / caches
+**/vendor/
+**/node_modules/
+**/var/
+**/public/build/
+**/public/bundles/
+**/public/assets/
+**/assets/vendor/
+**/.phpunit.cache/
+.claude/
+.idea/
+# low-signal for code navigation (noise nodes)
+**/translations/
+**/migrations/
+**/*.min.js
+**/*.min.css
+**/*.map
+**/*.bundle.js
+composer.lock
+symfony.lock
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+**/*.sql.gz
+**/fixtures/**/*.sql
+**/fixtures/**/*.json
+# <<< graphify-rollout <<<
