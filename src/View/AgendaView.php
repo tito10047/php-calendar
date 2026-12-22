@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace Tito10047\Calendar\View;
 
 use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 use Tito10047\Calendar\ICal\ICalEvent;
+use Tito10047\Calendar\Today;
 
 /**
  * Chronological list view — groups event occurrences by day, week, or month.
  *
  * Usage:
  *   $groups = AgendaView::fromEvents($events)
- *       ->forRange(new DateTimeImmutable('today'), new DateTimeImmutable('+30 days'))
+ *       ->withToday($clock)          // optional: user's time zone / test clock
  *       ->groupBy(AgendaGrouping::Day)
  *       ->getGroups();
  *
@@ -28,16 +30,16 @@ final class AgendaView
     /** @var list<ICalEvent> */
     private array $events;
 
-    private DateTimeImmutable $from;
-    private DateTimeImmutable $to;
+    /** Explicit range from forRange(); null = today + 30 days. */
+    private ?DateTimeImmutable $from = null;
+    private ?DateTimeImmutable $to   = null;
+    private DateTimeImmutable|ClockInterface|null $today = null;
     private AgendaGrouping $grouping = AgendaGrouping::Day;
 
     /** @param list<ICalEvent> $events */
     private function __construct(array $events)
     {
         $this->events = $events;
-        $this->from   = new DateTimeImmutable('today');
-        $this->to     = new DateTimeImmutable('+30 days');
     }
 
     /** @param list<ICalEvent> $events */
@@ -52,6 +54,33 @@ final class AgendaView
         $clone->from = $from->setTime(0, 0, 0);
         $clone->to   = $to->setTime(23, 59, 59);
         return $clone;
+    }
+
+    /**
+     * Decide which day the default range (today + 30 days) starts on: a fixed date or a PSR-20
+     * clock, read in its own time zone. Has no effect once forRange() is set.
+     */
+    public function withToday(DateTimeImmutable|ClockInterface $today): self
+    {
+        $clone        = clone $this;
+        $clone->today = $today;
+        return $clone;
+    }
+
+    /**
+     * The range getGroups() lists: forRange(), or today 00:00 to today + 30 days 23:59:59.
+     *
+     * @return array{from: DateTimeImmutable, to: DateTimeImmutable}
+     */
+    public function getRange(): array
+    {
+        if ($this->from !== null && $this->to !== null) {
+            return ['from' => $this->from, 'to' => $this->to];
+        }
+
+        $today = Today::startOfDay($this->today);
+
+        return ['from' => $today, 'to' => $today->modify('+30 days')->setTime(23, 59, 59)];
     }
 
     public function groupBy(AgendaGrouping $grouping): self
@@ -98,9 +127,11 @@ final class AgendaView
     /** @return list<AgendaEntry> sorted by date asc */
     private function collectEntries(): array
     {
+        ['from' => $from, 'to' => $to] = $this->getRange();
+
         $entries = [];
         foreach ($this->events as $event) {
-            foreach ($event->occurrences($this->from, $this->to) as $occurrence) {
+            foreach ($event->occurrences($from, $to) as $occurrence) {
                 // restore original time component from dtStart
                 if ($event->dtStart->format('H:i:s') !== '00:00:00') {
                     $occurrence = $occurrence->setTime(

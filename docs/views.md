@@ -33,6 +33,22 @@ foreach ($groups as $group) {
 }
 ```
 
+### Default range and "today"
+
+Without `forRange()` the agenda lists today 00:00 to today + 30 days 23:59:59. "Today" is the
+server's date in PHP's default time zone unless you pass the user's date or a PSR-20 clock
+(Symfony `Clock`, `MockClock` in tests):
+
+```php
+$groups = AgendaView::fromEvents($events)
+    ->withToday(Clock::get()->withTimeZone($user->timeZone)) // or a DateTimeImmutable
+    ->getGroups();
+
+['from' => $from, 'to' => $to] = $agenda->getRange(); // the range getGroups() will list
+```
+
+The calendar day is read in the clock's (or date's) own time zone. `forRange()` always wins over `withToday()`.
+
 ### Grouping options
 
 | Constant | Groups by | Label example |

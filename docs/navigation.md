@@ -21,7 +21,7 @@ $week2 = $week1->nextPeriod(); // Mon 11 – Sun 17 Nov
 ```
 
 **What resets:** `disabledDays` and `enabledDays` (date-specific, belong to the old period).
-**What persists:** `disabledDayNames`, `dataLoader`, `startDay`, `daysGenerator`.
+**What persists:** `disabledDayNames`, `dataLoader`, `startDay`, `daysGenerator`, today (`withToday()`).
 
 ---
 
@@ -32,6 +32,41 @@ $week2 = $week1->nextPeriod(); // Mon 11 – Sun 17 Nov
 ```php
 $march = $calendar->withDate(new DateTimeImmutable('2025-03-01'));
 ```
+
+---
+
+## Today — user time zone and test clocks
+
+`Day::$today` is decided by the server clock in PHP's default time zone unless you say otherwise.
+A server in UTC and a user in Europe/Bratislava disagree between 23:00 and 24:00 UTC; pass the
+user's "now" to mark the right cell:
+
+```php
+use Symfony\Component\Clock\Clock;
+
+// A fixed moment, converted to the user's time zone
+$now      = (new DateTimeImmutable())->setTimezone(new DateTimeZone($user->timeZone));
+$calendar = Calendar::forMonth(2027, 1)->withToday($now);
+
+// Any PSR-20 clock (Psr\Clock\ClockInterface) — asked on every getDaysTable() call
+$calendar = Calendar::forMonth(2027, 1)->withToday(Clock::get()->withTimeZone($user->timeZone));
+
+// forToday() takes the same argument: it picks the period AND marks the day
+$calendar = Calendar::forToday(CalendarType::Monthly, today: $clock);
+```
+
+Only the calendar day matters, read in the time zone of the date or clock. The grid itself stays in
+PHP's default time zone. `getToday()` returns the resolved "today".
+
+In tests, freeze the date with Symfony's `MockClock` (or any PSR-20 clock) so a "today" assertion
+does not depend on the day the test runs:
+
+```php
+$calendar = Calendar::forMonth(2024, 11)->withToday(new MockClock('2024-11-13 10:00'));
+```
+
+"Today" is a runtime setting, not configuration: it is not part of `CalendarConfig` or its cache key.
+Chain it after `fromConfig()`: `Calendar::fromConfig($config, $data)->withToday($clock)`.
 
 ---
 

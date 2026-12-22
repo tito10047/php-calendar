@@ -4,7 +4,7 @@
 [![PHP Version](https://img.shields.io/badge/php-%3E%3D8.2-blue)](https://www.php.net/)
 [![License](https://img.shields.io/github/license/tito10047/php-calendar)](LICENSE)
 
-**Pure PHP calendar library. Zero dependencies. Built for server-side rendering.**
+**Pure PHP calendar library. No framework dependencies. Built for server-side rendering.**
 
 Feed it a date. Get back a typed `Day[][]` table. Build your own template.
 Import an `.ics` file. Serve a JSON feed to FullCalendar. Sync via CalDAV. All in one package.
@@ -30,7 +30,7 @@ Import an `.ics` file. Serve a JSON feed to FullCalendar. Sync via CalDAV. All i
 composer require tito10047/php-calendar
 ```
 
-Requires PHP 8.2+. No other dependencies.
+Requires PHP 8.2+. The only dependency is `psr/clock` (the PSR-20 interface, no code).
 
 ---
 
@@ -187,7 +187,7 @@ $rule = RecurrenceRule::fromRrule('FREQ=WEEKLY;BYDAY=MO,WE,FR;WKST=SU');
 ```php
 $day->date      // DateTimeImmutable
 $day->ghost     // belongs to adjacent month (Monthly grid padding only)
-$day->today     // matches today's date
+$day->today     // matches today's date (see "Today and time zones")
 $day->enabled   // not disabled by any rule
 $day->data      // ?array — whatever your DayDataLoaderInterface returned
 ```
@@ -202,6 +202,24 @@ Calendar::forWeek(new DateTimeImmutable('2024-11-04')) // one ISO week
 Calendar::forToday(CalendarType::WorkWeek)            // this work week
 Calendar::fromDateRange($from, $to)                   // arbitrary date range
 ```
+
+### Today and time zones
+
+By default "today" is the server's date in PHP's default time zone. Tell the calendar
+which day it is for the user — a date or any PSR-20 clock (Symfony `Clock`, `MockClock`):
+
+```php
+// The user's time zone
+$calendar = Calendar::forMonth(2027, 1)
+    ->withToday(new DateTimeImmutable('now', new DateTimeZone('Europe/Bratislava')));
+
+// A PSR-20 clock — asked on every getDaysTable(), frozen in tests
+$calendar = Calendar::forMonth(2027, 1)->withToday($clock);
+$calendar = Calendar::forToday(CalendarType::Weekly, today: $clock->withTimeZone('Europe/Bratislava'));
+```
+
+The calendar day is read in the date's (or clock's) own time zone. `withToday()` survives
+navigation and every other mutation; `getToday()` returns the resolved day.
 
 ---
 
