@@ -77,7 +77,7 @@ final class Calendar implements CalendarInterface
         $date = $today === null
             ? new DateTimeImmutable('today')
             // Same calendar day, but in the default time zone like forMonth()
-            : new DateTimeImmutable(self::resolveToday($today)->format('Y-m-d'));
+            : Today::startOfDay($today);
 
         return new self(
             date: $date,
@@ -159,7 +159,7 @@ final class Calendar implements CalendarInterface
      */
     public function getToday(): DateTimeImmutable
     {
-        return self::resolveToday($this->today);
+        return Today::resolve($this->today);
     }
 
     public function getStartDay(): WeekStart
@@ -456,14 +456,6 @@ final class Calendar implements CalendarInterface
     // -------------------------------------------------------------------------
     // Internal helpers
     // -------------------------------------------------------------------------
-
-    private static function resolveToday(DateTimeImmutable|ClockInterface|null $today): DateTimeImmutable
-    {
-        if ($today instanceof ClockInterface) {
-            return $today->now();
-        }
-        return $today ?? new DateTimeImmutable('now');
-    }
 
     /**
      * Three-layer enable/disable resolution (highest priority first):
