@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tito10047\Calendar\Interface;
 
 use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 use Tito10047\Calendar\Day;
 use Tito10047\Calendar\Enum\DayName;
 use Tito10047\Calendar\Enum\WeekStart;
@@ -21,6 +22,11 @@ interface CalendarInterface
     public function getDateRange(): array;
 
     public function getStartDay(): WeekStart;
+
+    /**
+     * The day marked as Day::$today, in the time zone of the date or clock given to withToday().
+     */
+    public function getToday(): DateTimeImmutable;
 
     /**
      * Date-specific disabled dates only (not name-pattern disabled days).
@@ -63,6 +69,12 @@ interface CalendarInterface
      * All settings (generator, startDay, all disable/enable lists, dataLoader) are preserved.
      */
     public function withDate(DateTimeImmutable $date): self;
+
+    /**
+     * Return a new instance that marks the given day as today (a fixed date or a PSR-20 clock).
+     * The calendar day is read in the date's or clock's own time zone. Survives every mutation.
+     */
+    public function withToday(DateTimeImmutable|ClockInterface $today): self;
 
     /**
      * Advance one period (month for Monthly, week for Weekly/WorkWeek).

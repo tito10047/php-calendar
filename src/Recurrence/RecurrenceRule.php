@@ -731,7 +731,7 @@ final class RecurrenceRule
             (int) $monthStart->format('m'),
             $dom,
         );
-        return $candidate !== false ? [$candidate] : [];
+        return [$candidate];
     }
 
     /** @return list<DateTimeImmutable> */

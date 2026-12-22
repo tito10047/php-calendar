@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tito10047\Calendar;
 
 use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 use Tito10047\Calendar\DataLoader\ArrayDataLoader;
 use Tito10047\Calendar\DataLoader\DateRangeGenerator;
 use Tito10047\Calendar\Enum\CalendarType;
@@ -23,6 +24,7 @@ final class Calendar implements CalendarInterface
      * @param array<string, DateTimeImmutable> $disabledDays    Date-specific disabled dates (Y-m-d keys)
      * @param list<DayName>                    $disabledDayNames Structural weekday pattern (e.g. weekends)
      * @param array<string, DateTimeImmutable> $enabledDays     Exception overrides for disabledDayNames (Y-m-d keys)
+     * @param DateTimeImmutable|ClockInterface|null $today       Source of "today"; null = server clock and default time zone
      */
     public function __construct(
         private readonly DateTimeImmutable $date,
@@ -32,6 +34,7 @@ final class Calendar implements CalendarInterface
         private readonly array $disabledDayNames = [],
         private readonly array $enabledDays = [],
         private ?DayDataLoaderInterface $dataLoader = null,
+        private readonly DateTimeImmutable|ClockInterface|null $today = null,
     ) {
         $days = $this->daysGenerator->getDays($this->date, $this->startDay);
         if (count($days) === 0) {
@@ -62,14 +65,25 @@ final class Calendar implements CalendarInterface
         );
     }
 
+    /**
+     * Calendar around "today". Pass a date or a PSR-20 clock to decide which day that is
+     * (the user's time zone, a frozen clock in tests); it also marks the Day::$today cell.
+     */
     public static function forToday(
         DaysGeneratorInterface $type = CalendarType::Monthly,
         WeekStart $startDay = WeekStart::Monday,
+        DateTimeImmutable|ClockInterface|null $today = null,
     ): self {
+        $date = $today === null
+            ? new DateTimeImmutable('today')
+            // Same calendar day, but in the default time zone like forMonth()
+            : Today::startOfDay($today);
+
         return new self(
-            date: new DateTimeImmutable('today'),
+            date: $date,
             daysGenerator: $type,
             startDay: $startDay,
+            today: $today,
         );
     }
 
@@ -140,6 +154,14 @@ final class Calendar implements CalendarInterface
         ];
     }
 
+    /**
+     * The day marked as Day::$today, in the time zone of the date or clock given to withToday().
+     */
+    public function getToday(): DateTimeImmutable
+    {
+        return Today::resolve($this->today);
+    }
+
     public function getStartDay(): WeekStart
     {
         return $this->startDay;
@@ -205,6 +227,26 @@ final class Calendar implements CalendarInterface
             disabledDayNames: $this->disabledDayNames,
             enabledDays: $this->enabledDays,
             dataLoader: $this->dataLoader,
+            today: $this->today,
+        );
+    }
+
+    /**
+     * Return a new instance that marks the given day as today, preserving all settings.
+     * A date is fixed; a clock is asked on every getDaysTable() call. The calendar day is
+     * taken in the date's (or clock's) own time zone, so convert it to the user's zone first.
+     */
+    public function withToday(DateTimeImmutable|ClockInterface $today): self
+    {
+        return new self(
+            date: $this->date,
+            daysGenerator: $this->daysGenerator,
+            startDay: $this->startDay,
+            disabledDays: $this->disabledDays,
+            disabledDayNames: $this->disabledDayNames,
+            enabledDays: $this->enabledDays,
+            dataLoader: $this->dataLoader,
+            today: $today,
         );
     }
 
@@ -227,6 +269,7 @@ final class Calendar implements CalendarInterface
             disabledDayNames: $this->disabledDayNames,
             enabledDays: [],
             dataLoader: $this->dataLoader,
+            today: $this->today,
         );
     }
 
@@ -247,6 +290,7 @@ final class Calendar implements CalendarInterface
             disabledDayNames: $this->disabledDayNames,
             enabledDays: [],
             dataLoader: $this->dataLoader,
+            today: $this->today,
         );
     }
 
@@ -271,6 +315,7 @@ final class Calendar implements CalendarInterface
             disabledDayNames: $this->disabledDayNames,
             enabledDays: $enabledDays,
             dataLoader: $this->dataLoader,
+            today: $this->today,
         );
     }
 
@@ -297,6 +342,7 @@ final class Calendar implements CalendarInterface
             disabledDayNames: $this->disabledDayNames,
             enabledDays: $enabledDays,
             dataLoader: $this->dataLoader,
+            today: $this->today,
         );
     }
 
@@ -321,6 +367,7 @@ final class Calendar implements CalendarInterface
             disabledDayNames: $names,
             enabledDays: $this->enabledDays,
             dataLoader: $this->dataLoader,
+            today: $this->today,
         );
     }
 
@@ -356,6 +403,7 @@ final class Calendar implements CalendarInterface
             disabledDayNames: $this->disabledDayNames,
             enabledDays: $this->enabledDays,
             dataLoader: $dataLoader,
+            today: $this->today,
         );
     }
 
@@ -377,7 +425,7 @@ final class Calendar implements CalendarInterface
         $thisMonthNum  = $this->date->format('m');
         $ghostsEnabled = $this->daysGenerator->hasGhostDays();
         $days          = $this->days;
-        $today         = date('Y-m-d');
+        $today         = $this->getToday()->format('Y-m-d');
         $rows          = [];
 
         // Use the instance returned by load() — immutable loaders return a new populated object.

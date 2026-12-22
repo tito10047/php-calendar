@@ -158,4 +158,68 @@ class AgendaViewTest extends TestCase
         $this->assertCount(1, $groups);
         $this->assertSame('2025-06-10', $groups[0]->date->format('Y-m-d'));
     }
+
+    public function testDefaultRangeIsTodayPlusThirtyDays(): void
+    {
+        $range = AgendaView::fromEvents([])->getRange();
+        $today = new DateTimeImmutable('today');
+
+        $this->assertEquals($today, $range['from']);
+        $this->assertEquals($today->modify('+30 days')->setTime(23, 59, 59), $range['to']);
+    }
+
+    public function testWithTodayMovesTheDefaultRange(): void
+    {
+        $events = [
+            $this->makeEvent('before', '2025-05-31 10:00'),
+            $this->makeEvent('first', '2025-06-01 10:00'),
+            $this->makeEvent('last', '2025-07-01 22:00'),
+            $this->makeEvent('after', '2025-07-02 10:00'),
+        ];
+
+        $groups = AgendaView::fromEvents($events)
+            ->withToday(new DateTimeImmutable('2025-06-01 08:00'))
+            ->getGroups();
+
+        $this->assertSame(['2025-06-01', '2025-07-01'], array_map(
+            fn ($g) => $g->date->format('Y-m-d'),
+            $groups,
+        ));
+    }
+
+    public function testWithTodayAcceptsAClockInTheUsersTimeZone(): void
+    {
+        $previous = date_default_timezone_get();
+        date_default_timezone_set('UTC');
+        try {
+            // 2025-06-30 23:30 UTC is already 1 July in Bratislava.
+            $clock = new FrozenClock('2025-07-01 01:30 Europe/Bratislava');
+
+            $range = AgendaView::fromEvents([])->withToday($clock)->getRange();
+
+            $this->assertSame('2025-07-01 00:00:00 UTC', $range['from']->format('Y-m-d H:i:s T'));
+            $this->assertSame('2025-07-31', $range['to']->format('Y-m-d'));
+        } finally {
+            date_default_timezone_set($previous);
+        }
+    }
+
+    public function testForRangeWinsOverWithToday(): void
+    {
+        $range = AgendaView::fromEvents([])
+            ->withToday(new DateTimeImmutable('2030-01-01'))
+            ->forRange(new DateTimeImmutable('2025-06-01'), new DateTimeImmutable('2025-06-30'))
+            ->getRange();
+
+        $this->assertSame('2025-06-01', $range['from']->format('Y-m-d'));
+        $this->assertSame('2025-06-30 23:59:59', $range['to']->format('Y-m-d H:i:s'));
+    }
+
+    public function testWithTodayIsImmutable(): void
+    {
+        $view = AgendaView::fromEvents([]);
+        $view->withToday(new DateTimeImmutable('2030-01-01'));
+
+        $this->assertEquals(new DateTimeImmutable('today'), $view->getRange()['from']);
+    }
 }

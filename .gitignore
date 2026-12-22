@@ -2,3 +2,8 @@
 composer.lock
 /.phpunit.result.cache
 /var/
+
+# >>> graphify-rollout (managed block, edit outside of it) >>>
+/graphify-out/
+/.claude/settings.local.json
+# <<< graphify-rollout <<<
